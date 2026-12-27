@@ -1,16 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/b612/400.css";
-import "@fontsource/b612/700.css";
-import "@fontsource/b612-mono/400.css";
+import "@fontsource-variable/anybody/standard.css";
+import "@fontsource-variable/instrument-sans/standard.css";
 import "./style.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://tracelens-replay.vercel.app"),
-  title: "TraceLens: replay an AI agent with one step changed",
+  title: "TraceLens: change one step of an AI agent and watch it come loose",
   description: "Record an AI agent, change one step, and run it again from there. Everything before that step comes from the recording.",
-  openGraph: { title: "TraceLens", description: "Change one step of an agent's run and watch the rest again." },
+  openGraph: { title: "TraceLens", description: "An AI agent tied itself in a knot. Change one step and watch it come loose." },
 };
-export const viewport: Viewport = { themeColor: "#ff4f00" };
+export const viewport: Viewport = { themeColor: "#ff4b1f", interactiveWidget: "resizes-content" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

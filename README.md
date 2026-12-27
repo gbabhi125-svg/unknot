@@ -4,7 +4,7 @@ Record an AI agent, change one step, and run it again from there.
 
 When an agent gives a wrong answer, the cause is usually one step in the middle: a tool returned the wrong unit, an error message said nothing useful, a date was read the wrong way round. Running the whole agent again costs tokens, may repeat a refund, and may not even fail the same way. TraceLens replays everything up to that step from the recording, applies your change, and runs only what follows.
 
-**Live: https://tracelens-replay.vercel.app** Three agents fail in front of you. Fix a step in each and watch the rest run again.
+**Live: https://tracelens-replay.vercel.app** Three agents fail in front of you, and each run is a thread you can pull. Fix a step and watch the rest grow back. You can write your own fix, share it as a link, or open a run you recorded yourself.
 
 ## Use it
 
@@ -99,6 +99,8 @@ Recording adds about 75 microseconds to a call and replaying one takes about 15,
 - Limits are checked before each call. A call that hangs is not interrupted.
 
 ## The live page
+
+The thread is drawn with WebGL2, straight from the run: a loop is a knot, a wrong number swells, a lost answer thins to nothing. Browsers without WebGL get a simpler drawing. A run opened from a file is read in the browser and never uploaded.
 
 The page runs real agent loops and real tools on sample data. Without a key, the model is a small set of rules in `api/scenarios.py`, so every visitor sees the same failures. With `GROQ_API_KEY` set on the server, visitors can switch to a real model, with a limit for each visitor.
 
