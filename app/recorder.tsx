@@ -35,7 +35,7 @@ function Cell({ step, side, on, pick, flag }: { step?: Step; side: "a" | "b"; on
   return (
     <button className={`cell ${side} ${step.source}`} aria-pressed={on} onClick={pick}>
       <span className="who">
-        <b>{step.i}</b> {step.kind === "model" ? "model" : step.name}
+        <b>{step.i}</b> {step.kind === "model" ? "model" : step.name}{" "}
         {flag && <i title="Worth a look">look here</i>}
       </span>
       <span className="gist">{gist(step)}</span>
