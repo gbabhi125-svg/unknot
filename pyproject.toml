@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracelens-replay"
+version = "0.1.0"
+description = "Record an AI agent run, change one step, and replay it from there."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "G B Abhilash", email = "gbabhi125@gmail.com" }]
+dependencies = []
+
+[project.scripts]
+tracelens = "tracelens.__main__:main"
+
+[tool.setuptools]
+packages = ["tracelens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
