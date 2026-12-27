@@ -42,6 +42,7 @@ mark[data-source=edited], mark[data-source=live] { background: var(--ink); color
 .row .solid { background: var(--ink); color: var(--ground); }
 .row button:hover:enabled, .ways button:hover:enabled, .file:hover { background: var(--ink); color: var(--ground); }
 .oops { font-weight: 600; background: var(--ink); color: var(--ground); padding: .6rem .9rem; border-radius: .6rem; }
+.say .body { display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; } .say .note { font-size: .95rem; margin-top: .7rem; }
 .editor { display: grid; gap: 1.1rem; }
 .ways { display: grid; gap: .5rem; justify-items: start; } .ways p, .own label { margin: 0; font-weight: 600; } .ways button { text-align: left; border-radius: 1.4rem; line-height: 1.25; }
 select { background: transparent; border: 0; border-bottom: 2px solid var(--ink); font-weight: 600; padding: .2rem 0; max-width: 100%; } option { color: #000; }
@@ -58,7 +59,7 @@ dt { font: 800 clamp(1.5rem, 4vw, 3.4rem)/1 "Anybody Variable", sans-serif; lett
 .fine { margin: 2rem 0 0; max-width: 46em; font-size: .97rem; } .fine button { background: none; border: 0; padding: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-aspect-ratio: 1/1) {
-  .word { top: 39%; } .word[data-kind=clean], .word[data-kind=swell] { top: 24%; font-variation-settings: "wdth" 50, "wght" 900; }
+  .word { top: 39%; } .word[data-kind=clean], .word[data-kind=swell] { top: 24%; font-variation-settings: "wdth" 62, "wght" 850; letter-spacing: .02em; }
   .flood { clip-path: circle(0 at 50% 35%); } [data-fixed] .flood { clip-path: circle(150% at 50% 35%); }
   .stage[data-edit] canvas { transform: translateY(-21%); }
   .say { right: 1rem; width: auto; max-width: 34rem; max-height: 74svh; }

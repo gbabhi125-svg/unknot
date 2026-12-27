@@ -1,0 +1,3 @@
+@import "./style.css";
+@font-face { font-family: "Anybody Variable"; font-weight: 100 900; font-stretch: 50% 150%; src: url("@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Sans Variable"; font-weight: 400 700; font-stretch: 75% 100%; src: url("@fontsource-variable/instrument-sans/files/instrument-sans-latin-standard-normal.woff2") format("woff2"); }

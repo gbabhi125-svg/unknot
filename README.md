@@ -1,18 +1,80 @@
 # TraceLens
 
-Record an AI agent, change one step, and run it again from there.
+Your AI agent did something wrong. See every step it took, change one, and run it again from there. No code changes, and nothing leaves your machine.
 
-When an agent gives a wrong answer, the cause is usually one step in the middle: a tool returned the wrong unit, an error message said nothing useful, a date was read the wrong way round. Running the whole agent again costs tokens, may repeat a refund, and may not even fail the same way. TraceLens replays everything up to that step from the recording, applies your change, and runs only what follows.
+![An agent is stuck in a loop. One tool answer is changed, the agent runs again and finishes.](docs/demo.gif)
 
-**Live: https://tracelens-replay.vercel.app** Three agents fail in front of you, and each run is a thread you can pull. Fix a step and watch the rest grow back. You can write your own fix, share it as a link, or open a run you recorded yourself.
+Try it now. It needs Python 3.10 or newer, no key and no account:
 
-## Use it
+```
+uvx --from git+https://github.com/gbabhi125-svg/tracelens tracelens demo
+```
 
-Python 3.10 or newer, no dependencies.
+Or see it in the browser: **https://tracelens-replay.vercel.app**
+
+## Use it on your own agent
 
 ```
 pip install git+https://github.com/gbabhi125-svg/tracelens
+
+tracelens run -- python agent.py
+tracelens open
 ```
+
+`run` starts your program with its model calls going through a small server on your machine. `open` shows the run in your browser, where you can go to the step that went wrong, change what a tool or the model answered, and run it from there.
+
+It works with any program, in any language, whose client reads `OPENAI_BASE_URL`, `GROQ_BASE_URL` or `ANTHROPIC_BASE_URL`. The official Python clients do, and are tested here with and without streaming. If one of these is already set, for example to a local Ollama at `http://localhost:11434/v1`, calls go on to that address.
+
+## The same thing in the terminal
+
+```
+$ tracelens show 1e7a
+  0  live      model  gpt-4o-mini        asks for get_order {"order_id": "#4821"}
+  1  live      tool   get_order          {"error": "Order not found"}
+  2  live      model  gpt-4o-mini        asks for get_order {"order_id": "#4821"}
+  ...
+look at step 1: get_order ran 5 times with the same input
+
+$ tracelens replay 1e7a --set 1='{"error": "Order not found. Use digits only."}'
+```
+
+| Command | What it does |
+|---|---|
+| `tracelens run -- PROGRAM` | Records a program. `wrap` does the same |
+| `tracelens open [ID]` | Shows a run in the browser and lets you change its steps |
+| `tracelens replay ID --set 3=VALUE` | Runs it again with step 3 answering something else |
+| `tracelens replay ID --system "..."` | Runs it again with other instructions |
+| `tracelens replay ID --break 4=429` | Makes a model step fail once: `429`, `500` or `slow` (5 seconds). `--break 3=cut` cuts a tool's answer in half |
+| `tracelens diff A B` | Shows what changed, word by word |
+| `tracelens test ID` | Writes a pytest file that replays the run with no key and no network |
+| `tracelens html ID > run.html` | One web page with the whole run in it, to attach to a bug report |
+| `tracelens start` | Records programs you start yourself |
+
+## What it watches for
+
+- **Loops.** When a tool gives the same answer to the same input 5 times in a row, the next model call is refused, so it costs nothing. Change it with `--same-call`.
+- **Spending.** `--max-tokens 50000` stops a run at that point. `--price 0.15,0.60` shows the cost, using your own price for a million tokens in and out.
+- **Keys.** You are told when a request to the model holds something that looks like an API key. With `--block-keys` it is not sent.
+- **Crowding.** You are told when one tool's answer is more than half of the next request.
+
+## Tests from real runs
+
+```
+tracelens test 1e7a
+pytest
+```
+
+The test runs your program against the recording. If your agent asks the model anything different, it fails and says where: `differs from step 4 of the recording at messages[3].content`. It costs nothing and gives the same result each time.
+
+## How a replay works
+
+Your program runs again from the start. Each model call that matches the recording is answered from it, for free. From your change onward the requests are different, so those go to the real model.
+
+**Your tools run for real each time**, because they run inside your program and TraceLens only sees its model calls. If a tool sends money or email, use the Python library below, which never repeats a write.
+
+## The Python library
+
+Use this when you want the tools recorded too.
 
 ```python
 import json
@@ -48,25 +110,6 @@ tl.fork(run, agent, params={"instructions": "Never refund without a photo."}, st
 
 `wrap` works with any client that has `chat.completions.create`. For anything else, use `t.model(name, fn, **input)`, `t.tool(fn, **input)`, or `await t.acall(...)`.
 
-Read runs in the terminal:
-
-```
-tracelens ls
-tracelens show 3f2a
-tracelens diff 3f2a 91bc
-```
-
-## Turn a run into a test
-
-```
-tracelens export 3f2a > tests/refund.json
-tracelens check tests/refund.json myapp.agent:agent
-```
-
-`check` runs today's agent code against the recording and fails at the first call that differs. No model or tool runs for real, so it is free and gives the same result every time.
-
-## What a replay runs for real
-
 | Call | What happens |
 |---|---|
 | Same input as in the recording | Answered from the recording, including errors |
@@ -78,45 +121,44 @@ tracelens check tests/refund.json myapp.agent:agent
 
 Reads come from the recording even after your change. Reading again would show today's data, with the first run's own refund already in it, and that answers a different question.
 
-## Stopping a stuck agent
-
 `tl.Limits(same_call=3, steps=50, tokens=None, seconds=None)` ends a run that repeats itself or runs too long. Agents often wrap tools in `except Exception`, which would catch an ordinary error and carry on, so the stop signal is a `BaseException`.
 
-## Masking
+`tracelens export ID > run.json` and `tracelens check run.json myapp.agent:agent` fail at the first call that differs. No model or tool runs for real.
 
-API keys, email addresses and phone numbers written with a country code are masked before anything is stored. Masked runs still replay: the agent gets `[email]` back, passes `[email]` on, and that matches the recording. A step that then runs for real receives the mask, so pass your own `masking` function, or `masking=None`, if you need the real value. Names, addresses and other formats are not detected.
+## Privacy
 
-## Cost
+Everything is kept in one SQLite file, `traces.db`, in the folder you run it from. It holds your prompts, so do not commit it. Login headers are never stored. API keys, email addresses and phone numbers written with a country code are masked before anything is saved. Names, addresses and other formats are not detected.
 
-Recording adds about 75 microseconds to a call and replaying one takes about 15, measured with 2 KB answers over 1,000 steps on a 2 core Linux machine.
+A masked run still replays, but your program then gets `[email]` where the address was. Use `--no-mask` if it needs the real value.
+
+A run file from someone else is only read, never run: `replay` asks you which program to start.
+
+## Speed
+
+With a provider on the same machine, a call takes 0.5 ms longer through TraceLens for a 2 KB request, 2.4 ms for 40 KB and about 30 ms for 400 KB. Streams are passed on as they arrive. Measured on a 2 core Linux machine.
 
 ## Limits
 
-- Streams are not recorded. Calls with `stream=True` raise an error.
-- Only calls made through the session are recorded. If the agent also uses the clock or random numbers, pass those in as tools, or the replay will differ.
-- Answers are stored as JSON, so tuples come back as lists. The agent sees the same JSON form while recording, which keeps both runs alike.
-- After a change, new model calls are as random as the model is.
-- Limits are checked before each call. A call that hangs is not interrupted.
+- Programs that set the provider's address in code are not recorded until they read it from the variable.
+- Google's own format and MCP traffic are not recorded. Gemini works through its OpenAI style address.
+- A prompt that holds the time or a random number is different on each run, so it will not match the recording. TraceLens tells you which field it was.
+- After a change, new answers are as random as the model is.
+- The browser view shows 60 steps. For a longer run it shows the part around the problem, and `tracelens show` prints all of it.
+- The Python library does not record streams. `tracelens run` does.
 
 ## The live page
 
-The thread is drawn with WebGL2, straight from the run: a loop is a knot, a wrong number swells, a lost answer thins to nothing. Browsers without WebGL get a simpler drawing. A run opened from a file is read in the browser and never uploaded.
+The page runs real agent loops and real tools on sample data. Without a key, the model is a small set of rules in `api/scenarios.py`, so every visitor sees the same failures. The thread is drawn with WebGL2 from the run itself: a loop is a knot, a wrong number swells, a lost answer thins to nothing.
 
-The page runs real agent loops and real tools on sample data. Without a key, the model is a small set of rules in `api/scenarios.py`, so every visitor sees the same failures. With `GROQ_API_KEY` set on the server, visitors can switch to a real model, with a limit for each visitor.
-
-To run it yourself:
+## Work on it
 
 ```
-pip install -r api/requirements.txt uvicorn
-uvicorn index:app --app-dir api --port 8000
-npm install && npm run dev
-```
-
-## Tests
-
-```
-pip install pytest httpx -r api/requirements.txt
+pip install -e . pytest httpx openai groq anthropic -r api/requirements.txt uvicorn
 pytest
+
+uvicorn index:app --app-dir api --port 8000
+npm install && npm run dev      # the live page
+npm run viewer                  # rebuilds tracelens/viewer.html
 ```
 
 MIT licence. Built by [G B Abhilash](https://gbabhilash-portfolio.vercel.app).

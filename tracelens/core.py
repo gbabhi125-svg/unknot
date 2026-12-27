@@ -59,6 +59,7 @@ class Step:
     ms: float = 0.0
     tokens_in: int = 0
     tokens_out: int = 0
+    wire: dict | None = None  # how it travelled, for runs recorded with `tracelens run`
 
 
 @dataclasses.dataclass
@@ -87,9 +88,13 @@ class Trace:
 
 # Masks are stable: masking a masked value changes nothing. That is what lets a
 # masked trace replay, because the agent hands the mask back and it still matches.
+KEYS = [
+    re.compile(r"\b(?:sk|gsk|pk|rk|ghp|gho|xoxb)[-_][A-Za-z0-9_\-]{12,}"),
+    re.compile(r"\bAIza[A-Za-z0-9_\-]{20,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+]
 _SECRETS = [
-    (re.compile(r"\b(?:sk|gsk|pk|rk|ghp|gho|xoxb)[-_][A-Za-z0-9_\-]{12,}"), "[key]"),
-    (re.compile(r"\bAIza[A-Za-z0-9_\-]{20,}"), "[key]"),
+    *((p, "[key]") for p in KEYS),
     (re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{12,}"), "Bearer [key]"),
     (re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]*\w"), "[email]"),
     (re.compile(r"(?<![\w.])\+\d{1,3}[ -]?\d{5}[ -]?\d{5}(?!\w)"), "[phone]"),

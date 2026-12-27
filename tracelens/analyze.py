@@ -1,8 +1,10 @@
 """Compare two runs, and point at the steps worth reading first."""
 from __future__ import annotations
 
+import json
 from difflib import SequenceMatcher
 
+from .compact import full_input
 from .core import Step, Trace
 
 
@@ -30,6 +32,27 @@ def diff(a: Trace, b: Trace) -> list[dict]:
     return rows
 
 
+def words(a: str, b: str) -> str:
+    """b, with [-what went-] and {+what came+} marked."""
+    x, y, out = a.split(), b.split(), []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, x, y, autojunk=False).get_opcodes():
+        if op == "equal":
+            out += y[j1:j2]
+            continue
+        out += [f"[-{' '.join(x[i1:i2])}-]"] * (i2 > i1) + [f"{{+{' '.join(y[j1:j2])}+}}"] * (j2 > j1)
+    return " ".join(out)
+
+
+def _crowds(trace: Trace, s: Step) -> int | None:
+    """Percent of the next request that this tool's answer takes up, if it is large and most of it."""
+    size = len(json.dumps(s.output, ensure_ascii=False))
+    after = next((m for m in trace.steps[s.i + 1:] if m.kind == "model"), None)
+    if size < 8000 or after is None or not isinstance(after.input, dict):
+        return None
+    share = 100 * size // max(size, len(json.dumps(full_input(trace, after.i), ensure_ascii=False)))
+    return share if share > 50 else None
+
+
 def _empty(value) -> bool:
     if value in (None, "", [], {}):
         return True
@@ -55,6 +78,8 @@ def findings(trace: Trace) -> list[dict]:
             out.append({"step": s.i, "rule": "error", "text": f"{s.name} returned an error"})
         elif not s.writes and _empty(s.output):
             out.append({"step": s.i, "rule": "empty", "text": f"{s.name} came back empty and the run carried on"})
+        elif share := _crowds(trace, s):
+            out.append({"step": s.i, "rule": "large", "text": f"{s.name} returned so much that it is {share}% of the next request"})
     return sorted(out, key=lambda f: f["step"])
 
 

@@ -5,13 +5,17 @@ import { SCENES, oldLook, shapeOf, shapeOfFile, wordOf } from "./scenes";
 import { Thread } from "./thread";
 import type { Change, Info, Json, Run, Step, Trace } from "./types";
 
+/** Set when this page is a run from someone's own machine, opened by `tracelens open` or `tracelens html`. */
+type Local = { run: Run & { total: number }; token: string | null };
+const local = typeof window === "undefined" ? undefined : (window as unknown as { TRACELENS?: Local }).TRACELENS;
+const sceneOf = (t: Trace) => (t.status === "stopped" ? "refund" : t.status === "error" ? "sales" : "freight");
 const GAP = 0.72; // share of the screen's height that one step takes to scroll
 const SOURCE = { live: "Ran again", replayed: "From the recording", edited: "Your change", blocked: "Blocked" };
 type Part = "output" | "input" | "instructions";
 const PARTS: Record<Part, string> = { output: "Its answer", input: "What it was sent", instructions: "The agent's instructions" };
 
 async function call<T>(path: string, body?: object): Promise<T> {
-  const res = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json", ...(local?.token && { "X-Token": local.token }) }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : "That did not work. Check your change and try again.");
   return data as T;
@@ -19,12 +23,26 @@ async function call<T>(path: string, body?: object): Promise<T> {
 const pretty = (v: Json) => JSON.stringify(v, null, 2);
 const list = (v: Json) => (v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `${k.replace(/_/g, " ")} ${x && typeof x === "object" ? (Array.isArray(x) ? (x.length ? `${x.length} rows` : "nothing") : "…") : x}`).join(", ") : String(v ?? "nothing"));
 
+type Part_ = { type?: string; text?: string; name?: string; input?: Json; arguments?: string; content?: Part_[] };
+type Message = { content?: string | Part_[] | null; tool_calls?: { function: { name: string; arguments: string } }[] };
+/** What a model said and which tools it asked for, in any of the formats TraceLens records. */
+function said(output: Json): { text: string; calls: { name: string; args: Json }[] } {
+  const o = (output ?? {}) as { message?: Message; choices?: { message?: Message }[]; output?: Part_[]; content?: Part_[] };
+  const m = o.message ?? o.choices?.[0]?.message, args = (t?: string): Json => { try { return JSON.parse(t || "{}"); } catch { return t; } };
+  const parts = [...(Array.isArray(o.output) ? o.output : []), ...(Array.isArray(o.content) ? o.content : []), ...(Array.isArray(m?.content) ? m.content : [])];
+  return {
+    text: typeof m?.content === "string" ? m.content : parts.flatMap((p) => p.content ?? [p]).map((p) => p.text ?? "").join(""),
+    calls: [...(m?.tool_calls ?? []).map((c) => ({ name: c.function.name, args: args(c.function.arguments) })),
+      ...parts.filter((p) => p.type === "tool_use" || p.type === "function_call").map((p) => ({ name: p.name ?? "a tool", args: p.input ?? args(p.arguments) }))],
+  };
+}
+
 function tell(s: Step): { head: string; body: string } {
-  const out = s.output as { message?: { content?: string; tool_calls?: { function: { name: string; arguments: string } }[] } } | null;
   if (s.kind === "model") {
-    const f = out?.message?.tool_calls?.[0]?.function;
-    if (f) { let a: Json = {}; try { a = JSON.parse(f.arguments || "{}"); } catch { /* shown empty */ } return { head: `The model asks for ${f.name}`, body: list(a) }; }
-    return { head: "The model answers", body: s.error?.message ?? out?.message?.content ?? list(s.output) };
+    if (s.error) return { head: "The model call failed", body: s.error.message };
+    const { text, calls } = said(s.output);
+    if (calls.length) return { head: `The model asks for ${calls.map((c) => c.name).join(" and ")}`, body: calls.map((c) => list(c.args)).join("; ") };
+    return { head: "The model answers", body: text || list(s.output) };
   }
   return { head: `${s.name} replies`, body: s.error?.message ?? list(s.output) };
 }
@@ -40,43 +58,45 @@ function unpack(hash: string): { s: string; c: Change } | null {
 
 function Editor({ step, trace, busy, name, close, go }: { step: Step; trace: Trace; busy: boolean; name: string; close: () => void; go: (c: Change) => void }) {
   const [part, setPart] = useState<Part>("output");
-  const [text, setText] = useState(() => pretty(step.error ?? step.output));
+  const first = local && step.kind === "model" ? (([c]) => (c ? pretty(c.args) : said(step.output).text))(said(step.output).calls) : pretty(step.error ?? step.output);
+  const [text, setText] = useState(first);
   const [error, setError] = useState("");
-  const choose = (p: Part) => { setPart(p); setError(""); setText(p === "instructions" ? String(trace.params.instructions ?? "") : pretty(p === "input" ? step.input : step.error ?? step.output)); };
+  const choose = (p: Part) => { setPart(p); setError(""); setText(p === "instructions" ? String(trace.params.instructions ?? "") : p === "input" ? pretty(step.input) : first); };
   const submit = () => {
     if (part === "instructions") return go({ instructions: text });
     let v: Json;
-    try { v = JSON.parse(text); } catch { return setError("That is not valid JSON. Text needs double quotes around it."); }
+    try { v = JSON.parse(text); } catch { if (local) return go({ step: step.i, output: text }); return setError("That is not valid JSON. Text needs double quotes around it."); }
     if (part === "input" && (!v || typeof v !== "object" || Array.isArray(v))) return setError('This has to be an object, like {"date": "2026-12-03"}.');
     go(part === "input" ? { step: step.i, input: v } : { step: step.i, output: v });
   };
   return (
     <div className="editor">
-      <div className="ways">
+      {!local && <div className="ways">
         <p>Try one of these</p>
         {SCENES[name].fixes.map((f) => <button key={f.label} disabled={busy} onClick={() => go(f.change)}>{f.label}</button>)}
-      </div>
+      </div>}
       <div className="own">
-        <label>Or change step {step.i} yourself:{" "}
+        <label>{local ? `Change step ${step.i}:` : `Or change step ${step.i} yourself:`}{" "}
           <select value={part} onChange={(e) => choose(e.target.value as Part)}>
-            {(Object.keys(PARTS) as Part[]).map((p) => <option key={p} value={p}>{PARTS[p]}</option>)}
+            {(Object.keys(PARTS) as Part[]).filter((p) => !local || p !== "input").map((p) => <option key={p} value={p}>{PARTS[p]}</option>)}
           </select>
         </label>
-        <textarea aria-label={PARTS[part]} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} maxLength={part === "instructions" ? 600 : 20000} rows={5} />
+        <textarea aria-label={PARTS[part]} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} maxLength={local ? undefined : part === "instructions" ? 600 : 20000} rows={5} />
         {error && <p role="alert" className="oops">{error}</p>}
         <div className="row"><button className="solid" disabled={busy} onClick={submit}>Run it from here</button><button onClick={close}>Close</button></div>
+        {local && <p className="note">This starts your program again. Its own tools really run.</p>}
       </div>
     </div>
   );
 }
 
 export default function Stage({ children }: { children: React.ReactNode }) {
-  const [name, setName] = useState("refund");
+  const [name, setName] = useState(local ? sceneOf(local.run.trace) : "refund");
   const [real, setReal] = useState(false);
   const [info, setInfo] = useState<Info | null>(null);
-  const [run, setRun] = useState<Run | null>(null);
+  const [run, setRun] = useState<Run | null>(local?.run ?? null);
   const [fork, setFork] = useState<Run | null>(null);
-  const [mine, setMine] = useState<Trace | null>(null); // a run from the visitor's own file
+  const [mine, setMine] = useState<Trace | null>(local?.run.trace ?? null); // a run from the visitor's own file
   const [change, setChange] = useState<Change | null>(null);
   const [at, setAt] = useState(-1);
   const [edit, setEdit] = useState(false);
@@ -89,7 +109,8 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   const thread = useRef<Thread | null>(null), turn = useRef(0), glide = useRef(0), still = useRef(false), jump = useRef<number | null>(null), drive = useRef(false), growing = useRef(false);
 
   const scene = SCENES[name], shown = fork?.trace ?? mine ?? run?.trace, count = shown?.steps.length ?? scene.steps;
-  const big = mine ? (mine.status === "ok" ? "DONE" : mine.status === "stopped" ? "STUCK" : "BROKE") : fork ? wordOf(fork) : scene.word;
+  const own = fork?.trace ?? mine;
+  const big = mine && own ? (own.status === "ok" ? "DONE" : own.status === "stopped" ? "STUCK" : "BROKE") : fork ? wordOf(fork) : scene.word;
   const fixed = !!fork?.solved;
 
   // Scrolling and the camera ---------------------------------------------
@@ -117,7 +138,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
     still.current = matchMedia("(prefers-reduced-motion: reduce)").matches;
     history.scrollRestoration = "manual";
     const th = (thread.current = new Thread(canvas.current!, still.current)), box = stage.current!;
-    th.show(shapeOf(SCENES.refund), SCENES.refund.look);
+    th.show(local ? shapeOfFile(local.run.trace) : shapeOf(SCENES.refund), SCENES[local ? sceneOf(local.run.trace) : "refund"].look);
     if (process.env.NODE_ENV !== "production") (window as unknown as { th: Thread }).th = th;
     const onScroll = () => { if (!drive.current) look(Math.max(-1, scrollY / unit() - 1)); };
     // Touching the page during a glide hands control back, from where it is.
@@ -166,11 +187,12 @@ export default function Stage({ children }: { children: React.ReactNode }) {
     try {
       const asked = call<Run>("/api/fork", { scenario: which, real: useReal, trace: base.trace, ...c });
       asked.catch(() => {});
-      await go(c.step ?? 0, 1100);
+      const first = c.step === undefined ? 0 : Math.max(0, base.trace.steps.findIndex((s) => s.i === c.step));
+      await go(first, 1100);
       const got = await asked;
       if (me !== turn.current) return;
-      const cut = Math.max(0, got.trace.steps.findIndex((s) => s.source !== "replayed")), s = SCENES[which], shape = shapeOf(s, got);
-      th.show(shapeOf(s, base), s.look);
+      const cut = Math.max(0, got.trace.steps.findIndex((s) => s.source !== "replayed")), s = SCENES[which], shape = local ? shapeOfFile(got.trace) : shapeOf(s, got);
+      th.show(local ? shapeOfFile(base.trace) : shapeOf(s, base), s.look);
       setLanded(false); setFork(got);
       drive.current = growing.current = true;
       const n = got.trace.steps.length;
@@ -185,13 +207,14 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   }, [go, look]);
 
   useEffect(() => {
+    if (local) return;
     call<Info>("/api/info").then(setInfo).catch(() => {});
     const link = location.hash.startsWith("#fix=") ? unpack(location.hash) : null;
     open(link?.s ?? "refund").then((got) => { if (link && got) setTimeout(() => apply(link.s, got, link.c, false), 1200); });
   }, [open, apply]);
 
   const fix = (c: Change) => run && apply(name, run, c, real);
-  const again = () => { turn.current++; growing.current = false; setFork(null); setChange(null); setLanded(true); setError(""); thread.current?.show(shapeOf(scene, real ? run ?? undefined : undefined), scene.look); jump.current = -1; };
+  const again = () => { turn.current++; growing.current = false; setFork(null); setChange(null); setLanded(true); setError(""); thread.current?.show(local ? shapeOfFile(local.run.trace) : shapeOf(scene, real ? run ?? undefined : undefined), scene.look); jump.current = -1; };
   const swap = (k: string) => { history.replaceState(null, "", location.pathname); jump.current = -1; open(k, real); };
 
   async function share() {
@@ -212,7 +235,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   }
 
   const step = at >= 0 ? shown?.steps[at] : undefined, end = at >= count;
-  const said = step && tell(step), saved = fork?.trace.steps.filter((s) => s.source === "replayed").length ?? 0;
+  const words = step && tell(step), saved = fork?.trace.steps.filter((s) => s.source === "replayed").length ?? 0;
 
   return (
     <div className="world" data-scene={name} data-fixed={fixed || undefined}>
@@ -224,7 +247,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
 
           <header>
             <b>TraceLens</b>
-            <nav aria-label="Failures">{Object.entries(SCENES).map(([k, s]) => <button key={k} aria-pressed={k === name && !mine} onClick={() => swap(k)}>{s.tab}</button>)}</nav>
+            {!local && <nav aria-label="Failures">{Object.entries(SCENES).map(([k, s]) => <button key={k} aria-pressed={k === name && !mine} onClick={() => swap(k)}>{s.tab}</button>)}</nav>}
           </header>
 
           <div className="say" aria-live="polite">
@@ -239,21 +262,32 @@ export default function Stage({ children }: { children: React.ReactNode }) {
                 </div>
               </>
             )}
-            {at < 0 && mine && <><h1>{mine.name || "Your run"}</h1><p>{mine.steps.length} steps, read on your device. Nothing was uploaded.</p><div className="row"><button className="solid" onClick={() => go(0, 1500)}>Go through it</button><button onClick={() => swap(name)}>Back to the samples</button></div></>}
+            {at < 0 && mine && !fork && (
+              <>
+                <h1>{mine.name || "Your run"}</h1>
+                {local ? <p>{mine.reason ? `It stopped after ${local.run.total} steps: ${mine.reason}.` : `${local.run.total} steps, no crash.`}{local.run.total > mine.steps.length && ` Steps ${mine.steps[0].i} to ${mine.steps[mine.steps.length - 1].i} are shown.`}</p>
+                  : <p>{mine.steps.length} steps, read on your device. Nothing was uploaded.</p>}
+                <div className="row">
+                  {local && run?.findings[0] ? <><button className="solid" onClick={() => go(mine.steps.findIndex((s) => s.i === run.findings[0].step), 1500)}>Go to the problem</button><button onClick={() => go(0, 1500)}>Start at step {mine.steps[0].i}</button></>
+                    : <button className="solid" onClick={() => go(0, 1500)}>Go through it</button>}
+                  {!local && <button onClick={() => swap(name)}>Back to the samples</button>}
+                </div>
+              </>
+            )}
             {at < 0 && fork && <><h1>{fixed ? "Loose again." : "Still broken."}</h1><div className="row"><button className="solid" onClick={() => go(count, 1500)}>See the ending</button><button onClick={again}>Start over</button></div></>}
 
-            {step && said && (
+            {step && words && (
               <>
                 <small>Step {step.i}{fork && <mark data-source={step.source}>{SOURCE[step.source]}</mark>}</small>
                 {edit && run && !fork ? (
                   <Editor key={step.i} step={step} trace={run.trace} busy={busy} name={name} close={() => setEdit(false)} go={fix} />
                 ) : (
                   <>
-                    <h2>{said.head}</h2>
-                    <p>{said.body}</p>
+                    <h2>{words.head}</h2>
+                    <p className="body">{words.body}</p>
                     {!fork && run?.findings.filter((f) => f.step === step.i).map((f) => <p key={f.rule} className="hot">{f.text}. Look here first.</p>)}
                     <div className="row">
-                      {!fork && !mine && <button className="solid" disabled={busy || !run} onClick={() => setEdit(true)}>Change it</button>}
+                      {!fork && (local ? local.token : !mine) && <button className="solid" disabled={busy || !run} onClick={() => setEdit(true)}>Change it</button>}
                       <button aria-label="Previous step" onClick={() => go(at - 1, 600)}>Back</button>
                       <button aria-label="Next step" onClick={() => go(at + 1, 600)}>Next</button>
                     </div>
@@ -264,13 +298,13 @@ export default function Stage({ children }: { children: React.ReactNode }) {
 
             {end && landed && shown && (
               <>
-                <h2>{shown.status === "ok" ? String(shown.result) : `Stopped. ${shown.reason ?? ""}`}</h2>
+                <h2>{shown.status === "ok" ? String(shown.result ?? "It ended without a last word.") : `Stopped. ${shown.reason ?? ""}`}</h2>
                 {fork ? (
                   <>
-                    <p>{fixed ? `That is right. ${saved ? `${saved} of ${count} steps came from the recording` : "Every step ran again"}, and ${fork.spent.live.toLocaleString("en-IN")} new tokens were used${real ? "" : ", by estimate"}.` : "That change did not help. The real cause is still there."}</p>
+                    <p>{fixed ? `${local ? "It ran to the end." : "That is right."} ${saved ? `${saved} of ${count} steps came from the recording` : "Every step ran again"}, and ${fork.spent.live.toLocaleString("en-IN")} new tokens were used${real || local ? "" : ", by estimate"}.` : local ? "It still does not finish." : "That change did not help. The real cause is still there."}</p>
                     <div className="row">
                       <button className="solid" onClick={again}>{fixed ? "Try another fix" : "Try something else"}</button>
-                      <button onClick={share}>{copied ? "Link copied" : "Share this fix"}</button>
+                      {!local && <button onClick={share}>{copied ? "Link copied" : "Share this fix"}</button>}
                     </div>
                   </>
                 ) : !mine && info && (
@@ -282,7 +316,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
         </div>
       </section>
 
-      <main className="after">
+      {!local && <main className="after">
         {children}
         <div className="tail">
           <label className="file">Open your own run<input type="file" accept=".json,application/json" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></label>
@@ -293,7 +327,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
           {info?.real ? <>{real ? `Answers come from ${info.real}. ` : "The model here is a small set of rules, so everyone sees the same failure. "}<button disabled={busy} onClick={() => { jump.current = -1; open(name, !real); }}>{real ? "Use the rules again" : `Run it with ${info.real}`}</button></>
             : "The tools run for real on sample data. The model is a small set of rules that stands in for one, so everyone sees the same failure."}
         </p>
-      </main>
+      </main>}
     </div>
   );
 }

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tracelens-replay"
-version = "0.1.0"
+version = "0.2.0"
 description = "Record an AI agent run, change one step, and replay it from there."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,9 @@ tracelens = "tracelens.__main__:main"
 
 [tool.setuptools]
 packages = ["tracelens"]
+
+[tool.setuptools.package-data]
+tracelens = ["viewer.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
