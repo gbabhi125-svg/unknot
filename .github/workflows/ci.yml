@@ -26,4 +26,4 @@ jobs:
       - run: npm ci
       - run: npm run test:import
       - run: npm run build
-      - run: npm run viewer && git diff --exit-code tracelens/viewer.html
+      - run: npm run viewer && git diff --exit-code unknot/viewer.html

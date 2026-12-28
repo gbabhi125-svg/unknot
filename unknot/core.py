@@ -59,7 +59,7 @@ class Step:
     ms: float = 0.0
     tokens_in: int = 0
     tokens_out: int = 0
-    wire: dict | None = None  # how it travelled, for runs recorded with `tracelens run`
+    wire: dict | None = None  # how it travelled, for runs recorded with `unknot run`
 
 
 @dataclasses.dataclass

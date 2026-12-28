@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tracelens import (LimitHit, Limits, RecordedError, Store, Trace, check, diff, findings, fork, mask, record,
+from unknot import (LimitHit, Limits, RecordedError, Store, Trace, check, diff, findings, fork, mask, record,
                        spent, wrap, writes)
-from tracelens.__main__ import main
+from unknot.__main__ import main
 
 
 class World:

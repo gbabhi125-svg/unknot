@@ -6,14 +6,14 @@ const { outputFiles } = await build({
   target: "es2022", legalComments: "none", loader: { ".woff2": "dataurl" }, define: { "process.env.NODE_ENV": '"production"' },
 });
 const text = (end) => outputFiles.find((f) => f.path.endsWith(end)).text;
-writeFileSync("tracelens/viewer.html", `<!doctype html>
+writeFileSync("unknot/viewer.html", `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TraceLens</title>
+<title>Unknot</title>
 <style>${text(".css")}</style>
 <div id="root"></div>
-<script>window.TRACELENS = /*RUN*/null</script>
+<script>window.UNKNOT = /*RUN*/null</script>
 <script>${text(".js").replaceAll("</script", "<\\/script")}</script>
 </html>
 `);

@@ -1,5 +1,5 @@
 {
-  "name": "tracelens-web",
+  "name": "unknot-web",
   "private": true,
   "scripts": {
     "dev": "next dev",

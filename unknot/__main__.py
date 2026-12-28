@@ -1,4 +1,4 @@
-"""The tracelens command."""
+"""The unknot command."""
 from __future__ import annotations
 
 import argparse
@@ -27,7 +27,7 @@ COMMAND = {command}
 
 
 def test_{name}():
-    done = subprocess.run([sys.executable, "-m", "tracelens", "replay", str(RUN), "--offline", "--", *COMMAND])
+    done = subprocess.run([sys.executable, "-m", "unknot", "replay", str(RUN), "--offline", "--", *COMMAND])
     assert done.returncode == 0
 '''
 
@@ -51,7 +51,7 @@ def _line(s) -> str:
 
 
 def _say(text: str) -> None:
-    print(f"tracelens: {text}", file=sys.stderr, flush=True)
+    print(f"unknot: {text}", file=sys.stderr, flush=True)
 
 
 def _sum_up(t: Trace, price: tuple[float, float] | None = None) -> None:
@@ -111,7 +111,7 @@ def _recorded(source: Trace) -> list[str]:
     if source.params.get("demo"):
         return demo.COMMAND
     if not source.params.get("command"):
-        raise ValueError("this run was recorded from Python code. Use tracelens.fork there, or give a command after --")
+        raise ValueError("this run was recorded from Python code. Use unknot.fork there, or give a command after --")
     return source.params["command"]
 
 
@@ -133,8 +133,8 @@ def _open(trace: Trace, store: Store, browser: bool, port: int = 0) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="tracelens", description="Record an AI agent, change one step, and run it again from there.")
-    p.add_argument("--db", default=os.environ.get("TRACELENS_DB", "traces.db"), help="where runs are kept (default: traces.db here)")
+    p = argparse.ArgumentParser(prog="unknot", description="Record an AI agent, change one step, and run it again from there.")
+    p.add_argument("--db", default=os.environ.get("UNKNOT_DB", "traces.db"), help="where runs are kept (default: traces.db here)")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
 
     def limits(q):
@@ -146,9 +146,9 @@ def _parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser("demo", help="try it now, with no key")
     q.add_argument("--no-open", action="store_true", help="do not open the browser")
-    q = sub.add_parser("run", aliases=["wrap"], help="record a program: tracelens run -- python agent.py")
+    q = sub.add_parser("run", aliases=["wrap"], help="record a program: unknot run -- python agent.py")
     limits(q)
-    q = sub.add_parser("replay", help="run it again from the recording: tracelens replay ID --set 3='...'")
+    q = sub.add_parser("replay", help="run it again from the recording: unknot replay ID --set 3='...'")
     q.add_argument("id", help="a run, or a file made with export")
     q.add_argument("--set", dest="edits", type=_setting, action="append", default=[], metavar="STEP=VALUE", help="change what a step answered (@file reads it from a file)")
     q.add_argument("--system", metavar="TEXT", help="change the agent's instructions")
@@ -181,14 +181,14 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     p = _parser()
-    # Everything after the command name belongs to the program, so `tracelens run python agent.py -v` works too.
+    # Everything after the command name belongs to the program, so `unknot run python agent.py -v` works too.
     split = argv.index("--") if "--" in argv else len(argv)
     args, rest = p.parse_known_args(argv[:split])
     command = argv[split + 1:]
     if rest and (command or args.cmd not in ("run", "wrap")):
         p.error(f"did not expect {' '.join(rest)}")
     if rest and any(a.startswith("-") for a in rest):
-        p.error("put -- before the program: tracelens run -- python agent.py -v")
+        p.error("put -- before the program: unknot run -- python agent.py -v")
     command = command or rest
 
     if args.cmd == "check":
@@ -226,11 +226,11 @@ def _limits(args) -> dict:
 def _do(args, command: list[str], store: Store) -> int:
     if args.cmd in ("run", "wrap"):
         if not command:
-            raise ValueError("which program? For example: tracelens run -- python agent.py")
+            raise ValueError("which program? For example: unknot run -- python agent.py")
         rec = Recorder(Trace(_name(command), {"command": command}), store, say=_say, **_limits(args))
         code = run(command, rec)
         _sum_up(rec.trace, args.price)
-        _say(f"see it: tracelens open {rec.trace.id[:6]}")
+        _say(f"see it: unknot open {rec.trace.id[:6]}")
         return code
 
     if args.cmd == "start":
@@ -251,14 +251,14 @@ def _do(args, command: list[str], store: Store) -> int:
         return 0
 
     if args.cmd == "demo":
-        print("A small agent is asked to refund order #4821. TraceLens records it.\n", flush=True)
+        print("A small agent is asked to refund order #4821. Unknot records it.\n", flush=True)
         server = demo.model()
         rec = Recorder(Trace("demo", {"demo": True}), store, say=_say)
         run(demo.COMMAND, rec, {**os.environ, "OPENAI_BASE_URL": f"http://127.0.0.1:{server.server_port}"})
         _sum_up(rec.trace)
         ident, fix = rec.trace.id[:6], json.dumps(demo.FIX)
         print("\nThe tool never said what was wrong. Change that one answer and run it again:\n\n"
-              f"  tracelens replay {ident} --set 1={shlex.quote(fix)}\n", flush=True)
+              f"  unknot replay {ident} --set 1={shlex.quote(fix)}\n", flush=True)
         _sum_up(_again(rec.trace, demo.COMMAND, store, edits={1: demo.FIX})[1].trace)
         print("\nNow try your own change in the browser:")
         return _open(rec.trace, store, not args.no_open)
@@ -269,7 +269,7 @@ def _do(args, command: list[str], store: Store) -> int:
             source = Trace.from_dict(json.loads(file.read_text(encoding="utf-8")))
             # A file can come from anyone, so the command inside it is not trusted.
             if not command and not source.params.get("demo"):
-                raise ValueError(f"say which program to run: tracelens replay {args.id} -- python agent.py")
+                raise ValueError(f"say which program to run: unknot replay {args.id} -- python agent.py")
         else:
             source = store.load(args.id)
         code, rec = _again(source, command or _recorded(source), None if args.offline else store, offline=args.offline,
@@ -286,7 +286,7 @@ def _do(args, command: list[str], store: Store) -> int:
         _sum_up(rec.trace, args.price)
         if rec.missed and not (args.edits or args.breaks or args.system):
             _say(f"{rec.missed[0]}, so it went on with the real model from there")
-        _say(f"compare them: tracelens diff {source.id[:6]} {rec.trace.id[:6]}")
+        _say(f"compare them: unknot diff {source.id[:6]} {rec.trace.id[:6]}")
         return code
 
     if args.cmd == "ls":
@@ -311,7 +311,7 @@ def _do(args, command: list[str], store: Store) -> int:
 
     latest = args.id or next((r["id"] for r in store.list(1)), "")
     if not latest:
-        raise ValueError("nothing is recorded yet. Start with: tracelens demo")
+        raise ValueError("nothing is recorded yet. Start with: unknot demo")
     t = store.load(latest)
     if args.cmd == "open":
         return _open(t, store, not args.no_open, args.port)

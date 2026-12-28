@@ -24,6 +24,8 @@ const GLYPH: Record<string, P[][]> = {
   a: [[[0.66, 0.64], [0.38, 0.8], [0.08, 0.58], [0.1, 0.16], [0.38, 0.0], [0.64, 0.26], [0.7, 0.76], [0.7, 0.26], [0.86, 0.0]]],
   c: [[[0.7, 0.64], [0.42, 0.8], [0.1, 0.6], [0.1, 0.2], [0.4, 0.0], [0.76, 0.14]]],
   l: [[[0.12, 1.4], [0.1, 0.8], [0.1, 0.22], [0.26, 0.0], [0.4, 0.06]]],
+  u: [[[0.08, 0.78], [0.07, 0.4], [0.1, 0.1], [0.34, 0.0], [0.6, 0.2], [0.66, 0.78], [0.66, 0.3], [0.82, 0.0]]],
+  k: [[[0.12, 1.4], [0.1, 0.8], [0.1, 0.0]], [[0.66, 0.8], [0.34, 0.5], [0.14, 0.4], [0.36, 0.3], [0.7, 0.0]]],
   s: [[[0.64, 0.68], [0.38, 0.8], [0.12, 0.62], [0.36, 0.42], [0.62, 0.2], [0.38, 0.0], [0.06, 0.12]]],
 };
 const K = 1.6, SPACE = 0.3;
@@ -69,7 +71,7 @@ const kept = new Map<string, Line>();
 export function write(text: string, tall: boolean, from: V3): Line {
   const key = `${text}|${tall}|${from}`;
   if (kept.has(key)) return kept.get(key)!;
-  const comma = text.indexOf(",") + 1, rows = !tall || text.length < 5 ? [text] : comma ? [text.slice(0, comma), text.slice(comma)] : [text.slice(0, 5), text.slice(5)].filter(Boolean);
+  const comma = text.indexOf(",") + 1, rows = !tall || text.length < 5 || !comma ? [text] : [text.slice(0, comma), text.slice(comma)];
   const size = (row: string) => [...row].reduce((w, c) => w + Math.max(...GLYPH[c].flat().map((p) => p[0])) * K + SPACE, -SPACE);
   const wide = Math.max(...rows.map(size)), drop = 1.4 * K + 0.72, high = 1.4 * K + drop * (rows.length - 1), x0 = from[0] + 2.1;
   const line: Line = { at: [[from[0] - 0.2, from[1], from[2]], from], pen: [1, 1], len: [], mid: [x0 + wide / 2 - 0.12, 0, 0.2], wide, high };

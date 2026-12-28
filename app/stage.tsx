@@ -7,9 +7,9 @@ import { ending, pluck, snip, sound, stepNote } from "./sound";
 import { Thread } from "./thread";
 import type { Change, Info, Json, Run, Step, Trace } from "./types";
 
-/** Set when this page is a run from someone's own machine, opened by `tracelens open` or `tracelens html`. */
+/** Set when this page is a run from someone's own machine, opened by `unknot open` or `unknot html`. */
 type Local = { run: Run & { total: number }; token: string | null };
-const local = typeof window === "undefined" ? undefined : (window as unknown as { TRACELENS?: Local }).TRACELENS;
+const local = typeof window === "undefined" ? undefined : (window as unknown as { UNKNOT?: Local }).UNKNOT;
 const sceneOf = (t: Trace) => (t.status === "stopped" ? "refund" : t.status === "error" ? "sales" : "freight");
 const GAP = 0.72; // share of the screen's height that one step takes to scroll
 const SOURCE = { live: "Ran again", replayed: "From the recording", edited: "Your change", blocked: "Blocked" };
@@ -27,7 +27,7 @@ const list = (v: Json) => (v && typeof v === "object" ? Object.entries(v).map(([
 
 type Part_ = { type?: string; text?: string; name?: string; input?: Json; arguments?: string; content?: Part_[] };
 type Message = { content?: string | Part_[] | null; tool_calls?: { function: { name: string; arguments: string } }[] };
-/** What a model said and which tools it asked for, in any of the formats TraceLens records. */
+/** What a model said and which tools it asked for, in any of the formats Unknot records. */
 function said(output: Json): { text: string; calls: { name: string; args: Json }[] } {
   const o = (output ?? {}) as { message?: Message; choices?: { message?: Message }[]; output?: Part_[]; content?: Part_[] };
   const m = o.message ?? o.choices?.[0]?.message, args = (t?: string): Json => { try { return JSON.parse(t || "{}"); } catch { return t; } };
@@ -262,7 +262,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
     cutRef.current = (s) => {
       if (busy || fork || !run || edit || (local ? !local.token : mine)) return;
       const found = run.trace.steps.findIndex((x) => x.i === run.findings[0]?.step);
-      // From a distance the cut goes to the step that TraceLens points at. Up close it goes where you cut.
+      // From a distance the cut goes to the step that Unknot points at. Up close it goes where you cut.
       const to = at < 0 || at >= count ? (found >= 0 ? found : local ? 0 : scene.at) : Math.max(0, Math.min(count - 1, Math.round(s - 0.3)));
       snip(); navigator.vibrate?.(18); thread.current!.part(s < 0 ? to + 0.4 : s);
       setTimeout(() => go(to, 900).then(() => setEdit(true)), still.current ? 0 : 380);
@@ -274,7 +274,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   async function share() {
     const url = `${location.origin}/#fix=${pack({ s: name, c: change })}`;
     history.replaceState(null, "", url);
-    try { if (matchMedia("(pointer: coarse)").matches && navigator.share) await navigator.share({ title: "TraceLens", url }); else await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the address bar has the link */ }
+    try { if (matchMedia("(pointer: coarse)").matches && navigator.share) await navigator.share({ title: "Unknot", url }); else await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the address bar has the link */ }
   }
 
   /** Read a log that the visitor brought and draw it. */
@@ -305,7 +305,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
           <svg className="trail" aria-hidden><polyline ref={trail} /></svg>
 
           <header>
-            <b>TraceLens</b>
+            <b>Unknot</b>
             {!local && <nav aria-label="Failures">{Object.entries(SCENES).map(([k, s]) => <button key={k} aria-pressed={k === name && !mine} onClick={() => swap(k)}>{s.tab}</button>)}</nav>}
             <button className="hear" aria-pressed={heard} aria-label="Sound" onClick={hear}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M3 9v6h4l6 5V4L7 9z" />{heard ? <path className="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19.3 5.6a9 9 0 0 1 0 12.8" /> : <path className="wave" d="m17 9.5 5 5m0-5-5 5" />}</svg>

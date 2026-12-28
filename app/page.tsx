@@ -18,7 +18,7 @@ export default function Page() {
         <h2>Record your own agent.</h2>
         <div>
           <p>Put one command in front of the one you already use. Your code stays as it is, and the run stays on your machine.</p>
-          <Copy>{`pip install ${FROM}\ntracelens run -- python agent.py`}</Copy>
+          <Copy>{`pip install ${FROM}\nunknot run -- python agent.py`}</Copy>
         </div>
       </section>
       <section className="part" data-tone="blue">
@@ -26,7 +26,7 @@ export default function Page() {
         <h2>Change one step.</h2>
         <div>
           <p>Everything before your change comes from the recording, so it costs nothing. Everything after it runs again.</p>
-          <Copy>tracelens open</Copy>
+          <Copy>unknot open</Copy>
         </div>
       </section>
       <section className="part" data-tone="pink">
@@ -34,14 +34,14 @@ export default function Page() {
         <h2>Keep the fix.</h2>
         <div>
           <p>Turn the run into a test. It goes the same way every time, with no key and no network.</p>
-          <Copy>tracelens test ID</Copy>
+          <Copy>unknot test ID</Copy>
         </div>
       </section>
       <section className="part" data-tone="white">
-        <Figure ropes={["write:tracelens"]} looks={[look(RED)]} />
+        <Figure ropes={["write:unknot"]} looks={[look(RED)]} />
         <div>
           <p>No agent yet? This gives you one that gets stuck. It needs no key.</p>
-          <Copy>{`uvx --from ${FROM} tracelens demo`}</Copy>
+          <Copy>{`uvx --from ${FROM} unknot demo`}</Copy>
         </div>
       </section>
     </Stage>

@@ -33,7 +33,7 @@ def wrap(session: Session, client: Any) -> Any:
 
     def create(**kwargs):
         if kwargs.get("stream"):
-            raise ValueError("TraceLens does not record streams yet. Call with stream=False.")
+            raise ValueError("Unknot does not record streams yet. Call with stream=False.")
         return _wrap(session.call("model", kwargs.get("model", "model"), client.chat.completions.create, kwargs))
 
     return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))

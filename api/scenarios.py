@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-from tracelens import writes
+from unknot import writes
 
 
 def get_order(order_id: str) -> dict:
@@ -163,7 +163,7 @@ def ask_groq(model: str, messages: list, tools: list) -> dict:
             "parallel_tool_calls": False}
     req = urllib.request.Request(GROQ, json.dumps(body).encode(), {
         "Authorization": "Bearer " + os.environ.get("GROQ_API_KEY", ""), "Content-Type": "application/json",
-        "User-Agent": "tracelens"})
+        "User-Agent": "unknot"})
     try:
         with urllib.request.urlopen(req, timeout=25) as res:
             data = json.load(res)

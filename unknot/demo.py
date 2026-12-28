@@ -1,6 +1,6 @@
-"""A small agent that gets stuck, and a stand-in for the model, so TraceLens can be tried with no key.
+"""A small agent that gets stuck, and a stand-in for the model, so Unknot can be tried with no key.
 
-`python -m tracelens.demo` is the agent. It only knows OPENAI_BASE_URL, like any other program.
+`python -m unknot.demo` is the agent. It only knows OPENAI_BASE_URL, like any other program.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ TASK = "My lamp arrived broken. Please refund order #4821."
 RULES = "You help customers with orders. Look an order up before you refund it."
 ORDERS = {"4821": {"order_id": "4821", "item": "Table lamp", "paid_inr": 1499}}
 FIX = {"error": "Order not found. Use digits only, without the #."}
-COMMAND = [sys.executable, "-m", "tracelens.demo"]
+COMMAND = [sys.executable, "-m", "unknot.demo"]
 
 
 def get_order(order_id: str) -> dict:

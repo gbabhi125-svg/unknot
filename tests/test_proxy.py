@@ -10,11 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from tracelens import Store, Trace, demo, findings, proxy
-from tracelens.__main__ import main
-from tracelens.compact import full_input
-from tracelens.formats import join_stream, split_stream
-from tracelens.proxy import Proxy, Recorder
+from unknot import Store, Trace, demo, findings, proxy
+from unknot.__main__ import main
+from unknot.compact import full_input
+from unknot.formats import join_stream, split_stream
+from unknot.proxy import Proxy, Recorder
 
 ENV = {**os.environ, "PYTHONPATH": os.getcwd()}
 
@@ -428,7 +428,7 @@ def test_command_line(shop, capfd, tmp_path):
 def test_mistakes_are_explained(shop, capfd):
     assert main(["run"]) == 1 and main(["show"]) == 1 and main(["run", "no-such-program"]) == 1
     err = capfd.readouterr().err
-    assert "which program" in err and "tracelens demo" in err and "no-such-program" in err
+    assert "which program" in err and "unknot demo" in err and "no-such-program" in err
     with pytest.raises(SystemExit):
         main(["run", "python", "agent.py", "-v"])
 
@@ -449,7 +449,7 @@ def test_a_program_that_ignores_the_stop_is_ended(shop, monkeypatch, tmp_path):
 
 
 def test_the_viewer_only_answers_its_own_page(shop):
-    from tracelens import viewer
+    from unknot import viewer
     rec = Recorder(Trace("t", {"command": demo.COMMAND}))
     proxy.run(demo.COMMAND, rec)
     ran = []

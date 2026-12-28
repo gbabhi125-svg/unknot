@@ -34,7 +34,7 @@ def page(trace: Trace, token: str | None = None) -> str:
     """One HTML file with everything in it. It loads nothing from the network."""
     data = json.dumps({"run": pack(trace, _start(trace)), "token": token}, ensure_ascii=False)
     data = data.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    return (files("tracelens") / "viewer.html").read_text(encoding="utf-8").replace("/*RUN*/null", data, 1)
+    return (files("unknot") / "viewer.html").read_text(encoding="utf-8").replace("/*RUN*/null", data, 1)
 
 
 def serve(trace: Trace, again: Callable[..., Trace], port: int = 0) -> tuple[ThreadingHTTPServer, str]:
@@ -64,13 +64,13 @@ def serve(trace: Trace, again: Callable[..., Trace], port: int = 0) -> tuple[Thr
 
         def do_GET(self) -> None:
             if not self._ours(self.path.partition("?")[0].strip("/")):
-                return self._send(404, "Open the address that tracelens printed.", "text/plain")
+                return self._send(404, "Open the address that unknot printed.", "text/plain")
             self._send(200, page(trace, token), "text/html")
 
         def do_POST(self) -> None:
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.path != "/api/fork" or not self._ours(self.headers.get("X-Token") or ""):
-                return self._send(404, {"detail": "Open the address that tracelens printed."})
+                return self._send(404, {"detail": "Open the address that unknot printed."})
             try:
                 ask = json.loads(raw)
                 new = again({int(ask["step"]): ask["output"]} if "output" in ask else {}, ask.get("instructions"))

@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from scenarios import REAL_MODEL, SCENARIOS, make_agent, solved  # noqa: E402
-from tracelens import Limits, Trace, diff, findings, fork, record, spent  # noqa: E402
+from unknot import Limits, Trace, diff, findings, fork, record, spent  # noqa: E402
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 MAX_BODY = 200_000

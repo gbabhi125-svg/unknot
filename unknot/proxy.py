@@ -281,7 +281,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _refuse(self, status: int, why: str) -> None:
         # 400, because clients retry most other errors by themselves.
-        self._reply(status, json.dumps({"error": {"message": f"TraceLens: {why}", "type": "tracelens", "code": "tracelens"}}).encode())
+        self._reply(status, json.dumps({"error": {"message": f"Unknot: {why}", "type": "unknot", "code": "unknot"}}).encode())
 
     def _handle(self) -> None:
         name, _, rest = self.path.lstrip("/").partition("/")
@@ -315,7 +315,7 @@ class _Handler(BaseHTTPRequestHandler):
             time.sleep(SLOW)
         elif how:
             status, why = BREAKS[how]
-            output, wire = {"error": {"message": why, "type": "tracelens_break", "code": how}}, {"status": status}
+            output, wire = {"error": {"message": why, "type": "unknot_break", "code": how}}, {"status": status}
         elif step.source == "edited":
             output, wire = rec.answers[old.i], {"status": 200, "stream": wire.get("stream", False)}
         rec.finish(step, output, wire=wire, ms=old.ms)
