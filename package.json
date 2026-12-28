@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "viewer": "node viewer.mjs"
+    "viewer": "node viewer.mjs",
+    "test:import": "node --test tests/import.test.mts"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^6.0.1",

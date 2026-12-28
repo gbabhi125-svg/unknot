@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SCENES, oldLook, shapeOf, shapeOfFile, wordOf } from "./scenes";
+import { SCENES, oldLook, shapeOf, shapeOfFile } from "./scenes";
+import { read, SAMPLE } from "./import";
+import { ending, pluck, snip, sound, stepNote } from "./sound";
 import { Thread } from "./thread";
 import type { Change, Info, Json, Run, Step, Trace } from "./types";
 
@@ -60,7 +62,7 @@ function Editor({ step, trace, busy, name, close, go }: { step: Step; trace: Tra
   const [part, setPart] = useState<Part>("output");
   const first = local && step.kind === "model" ? (([c]) => (c ? pretty(c.args) : said(step.output).text))(said(step.output).calls) : pretty(step.error ?? step.output);
   const [text, setText] = useState(first);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), [own, setOwn] = useState(!!local);
   const choose = (p: Part) => { setPart(p); setError(""); setText(p === "instructions" ? String(trace.params.instructions ?? "") : p === "input" ? pretty(step.input) : first); };
   const submit = () => {
     if (part === "instructions") return go({ instructions: text });
@@ -71,21 +73,22 @@ function Editor({ step, trace, busy, name, close, go }: { step: Step; trace: Tra
   };
   return (
     <div className="editor">
-      {!local && <div className="ways">
-        <p>Try one of these</p>
+      {!own && <div className="ways">
+        <p>What should have happened here?</p>
         {SCENES[name].fixes.map((f) => <button key={f.label} disabled={busy} onClick={() => go(f.change)}>{f.label}</button>)}
+        <div className="row"><button onClick={() => setOwn(true)}>Write it yourself</button><button onClick={close}>Join it again</button></div>
       </div>}
-      <div className="own">
-        <label>{local ? `Change step ${step.i}:` : `Or change step ${step.i} yourself:`}{" "}
+      {own && <div className="own">
+        <label>{local ? `Change step ${step.i}:` : "Write it yourself:"}{" "}
           <select value={part} onChange={(e) => choose(e.target.value as Part)}>
             {(Object.keys(PARTS) as Part[]).filter((p) => !local || p !== "input").map((p) => <option key={p} value={p}>{PARTS[p]}</option>)}
           </select>
         </label>
         <textarea aria-label={PARTS[part]} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} maxLength={local ? undefined : part === "instructions" ? 600 : 20000} rows={5} />
         {error && <p role="alert" className="oops">{error}</p>}
-        <div className="row"><button className="solid" disabled={busy} onClick={submit}>Run it from here</button><button onClick={close}>Close</button></div>
+        <div className="row"><button className="solid" disabled={busy} onClick={submit}>Run it from here</button><button onClick={close}>Join it again</button></div>
         {local && <p className="note">This starts your program again. Its own tools really run.</p>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -104,13 +107,17 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   const [landed, setLanded] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [heard, setHeard] = useState(false);
+  const [log, setLog] = useState(""), [wrong, setWrong] = useState(""), [total, setTotal] = useState(local?.run.total ?? 0);
 
   const canvas = useRef<HTMLCanvasElement>(null), stage = useRef<HTMLDivElement>(null), word = useRef<HTMLSpanElement>(null);
   const thread = useRef<Thread | null>(null), turn = useRef(0), glide = useRef(0), still = useRef(false), jump = useRef<number | null>(null), drive = useRef(false), growing = useRef(false);
+  const trail = useRef<SVGPolylineElement>(null), cutRef = useRef<(s: number) => void>(() => {});
 
   const scene = SCENES[name], shown = fork?.trace ?? mine ?? run?.trace, count = shown?.steps.length ?? scene.steps;
   const own = fork?.trace ?? mine;
-  const big = mine && own ? (own.status === "ok" ? "DONE" : own.status === "stopped" ? "STUCK" : "BROKE") : fork ? wordOf(fork) : scene.word;
+  // A run that reached an answer has it written by the rope. One that did not gets a word behind it.
+  const status = own?.status ?? (scene.answer ? "ok" : "stopped"), big = status === "ok" ? "" : status === "stopped" ? "STUCK" : "BROKE";
   const fixed = !!fork?.solved;
 
   // Scrolling and the camera ---------------------------------------------
@@ -138,25 +145,59 @@ export default function Stage({ children }: { children: React.ReactNode }) {
     still.current = matchMedia("(prefers-reduced-motion: reduce)").matches;
     history.scrollRestoration = "manual";
     const th = (thread.current = new Thread(canvas.current!, still.current)), box = stage.current!;
-    th.show(local ? shapeOfFile(local.run.trace) : shapeOf(SCENES.refund), SCENES[local ? sceneOf(local.run.trace) : "refund"].look);
+    th.show(local ? shapeOfFile(local.run.trace) : shapeOf(SCENES.refund), SCENES[local ? sceneOf(local.run.trace) : "refund"].look, true);
     if (process.env.NODE_ENV !== "production") (window as unknown as { th: Thread }).th = th;
     const onScroll = () => { if (!drive.current) look(Math.max(-1, scrollY / unit() - 1)); };
     // Touching the page during a glide hands control back, from where it is.
     const stop = () => { if (drive.current && !growing.current) { cancelAnimationFrame(glide.current); settle(th.view); } };
-    const move = (e: PointerEvent) => th.touch(e.clientX, e.clientY, true), leave = () => th.touch(-999, -999, false);
+    // Drag across the rope, or tap it, to cut it.
+    let path: [number, number][] = [], down = false, on: number | null = null, done = false;
+    const free = (e: PointerEvent) => !(e.target as Element).closest("button, a, select, textarea, label");
+    const move = (e: PointerEvent) => {
+      th.touch(e.clientX, e.clientY, true);
+      const s = th.hit(e.clientX, e.clientY, 6);
+      if (s !== null && on === null) pluck([0, 3, 7, 10, 12][Math.abs(Math.round(s * 2)) % 5], 0.16);
+      on = s; box.dataset.over = s === null ? "" : "yes";
+      if (!down || done) return;
+      const at = box.getBoundingClientRect(); path.push([e.clientX - at.left, e.clientY - at.top]);
+      const [a, z] = [path[0], path[path.length - 1]];
+      trail.current!.setAttribute("points", path.slice(-24).map((p) => p.join()).join(" "));
+      if (s !== null && Math.hypot(z[0] - a[0], z[1] - a[1]) > 34) { done = true; cutRef.current(s); }
+    };
+    const press = (e: PointerEvent) => { if (free(e)) { down = true; done = false; const at = box.getBoundingClientRect(); path = [[e.clientX - at.left, e.clientY - at.top]]; } move(e); };
+    const lift = (e: PointerEvent) => {
+      if (down && !done && path.length < 6) { const s = th.hit(e.clientX, e.clientY, 10); if (s !== null) cutRef.current(s); }
+      down = false; trail.current?.setAttribute("points", "");
+      if (e.pointerType !== "mouse") leave();
+    };
+    const leave = () => { th.touch(-999, -999, false); down = false; on = null; trail.current?.setAttribute("points", ""); };
     const seen = new IntersectionObserver(([e]) => (e.isIntersecting ? th.start() : th.stop()));
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("wheel", stop, { passive: true }); addEventListener("touchstart", stop, { passive: true });
-    box.addEventListener("pointermove", move); box.addEventListener("pointerdown", move); box.addEventListener("pointerleave", leave); box.addEventListener("pointerup", (e) => e.pointerType !== "mouse" && leave()); box.addEventListener("pointercancel", leave);
+    box.addEventListener("pointermove", move); box.addEventListener("pointerdown", press); box.addEventListener("pointerleave", leave); box.addEventListener("pointerup", lift); box.addEventListener("pointercancel", leave);
     seen.observe(canvas.current!); onScroll();
     return () => { removeEventListener("scroll", onScroll); removeEventListener("wheel", stop); removeEventListener("touchstart", stop); seen.disconnect(); th.dispose(); };
   }, [look, settle]);
 
   useEffect(() => { if (thread.current) thread.current.focus = at >= 0 && at < count ? at : -9; }, [at, count]);
+  // Every step sounds its note as the camera reaches it.
+  const note = at >= 0 && at < count ? shown?.steps[at] : undefined, noted = note && stepNote(note.name, note.kind === "model");
+  useEffect(() => { if (noted !== undefined) pluck(noted, 0.5); }, [at, noted]);
+  useEffect(() => { if (!fork) thread.current?.part(edit || busy && change ? at + 0.4 : null); }, [edit, busy, change, at, fork]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.("textarea, select, input") || e.metaKey || e.ctrlKey || e.altKey || scrollY > stage.current!.parentElement!.offsetHeight) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); go(Math.max(-1, Math.min(count, at + (e.key === "ArrowRight" ? 1 : -1))), 600); }
+      if (e.key === "c") cutRef.current(at);
+      if (e.key === "Escape") setEdit(false);
+    };
+    addEventListener("keydown", key); return () => removeEventListener("keydown", key);
+  }, [at, count, go]);
   useEffect(() => { if (jump.current !== null) { const v = jump.current; jump.current = null; go(v, 0); } });
 
   // The word behind the thread fills the width, whatever it says.
   useEffect(() => {
+    if (!big) return;
     const el = word.current!, fit = () => {
       const box = stage.current!; el.style.fontSize = "100px";
       const w = el.scrollWidth || 1;
@@ -170,7 +211,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   const open = useCallback(async (next: string, useReal = false) => {
     const me = ++turn.current; growing.current = false;
     setName(next); setReal(useReal); setFork(null); setMine(null); setRun(null); setEdit(false); setError(""); setChange(null); setLanded(true); setBusy(true);
-    thread.current?.show(shapeOf(SCENES[next]), SCENES[next].look);
+    thread.current?.show(shapeOf(SCENES[next]), SCENES[next].look, true);
     try {
       const got = await call<Run>("/api/run", { scenario: next, real: useReal });
       if (me !== turn.current) return null;
@@ -200,6 +241,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
       th.regrow({ ...shape, cut }, got.solved ? oldLook : s.look, got.solved ? s.done : s.look, () => {
         growing.current = false;
         if (me !== turn.current) return;
+        ending(got.solved);
         th.onTip = undefined; setLanded(true); go(n, 400);
       });
     } catch (e) { if (me === turn.current) setError((e as Error).message); }
@@ -214,7 +256,19 @@ export default function Stage({ children }: { children: React.ReactNode }) {
   }, [open, apply]);
 
   const fix = (c: Change) => run && apply(name, run, c, real);
-  const again = () => { turn.current++; growing.current = false; setFork(null); setChange(null); setLanded(true); setError(""); thread.current?.show(local ? shapeOfFile(local.run.trace) : shapeOf(scene, real ? run ?? undefined : undefined), scene.look); jump.current = -1; };
+  const again = () => { turn.current++; growing.current = false; setFork(null); setChange(null); setLanded(true); setError(""); thread.current?.show(local ? shapeOfFile(local.run.trace) : shapeOf(scene, real ? run ?? undefined : undefined), scene.look, true); jump.current = -1; };
+  // The part of the page that knows what a cut means.
+  useEffect(() => {
+    cutRef.current = (s) => {
+      if (busy || fork || !run || edit || (local ? !local.token : mine)) return;
+      const found = run.trace.steps.findIndex((x) => x.i === run.findings[0]?.step);
+      // From a distance the cut goes to the step that TraceLens points at. Up close it goes where you cut.
+      const to = at < 0 || at >= count ? (found >= 0 ? found : local ? 0 : scene.at) : Math.max(0, Math.min(count - 1, Math.round(s - 0.3)));
+      snip(); navigator.vibrate?.(18); thread.current!.part(s < 0 ? to + 0.4 : s);
+      setTimeout(() => go(to, 900).then(() => setEdit(true)), still.current ? 0 : 380);
+    };
+  });
+  const hear = () => { sound(!heard); setHeard(!heard); };
   const swap = (k: string) => { history.replaceState(null, "", location.pathname); jump.current = -1; open(k, real); };
 
   async function share() {
@@ -223,15 +277,19 @@ export default function Stage({ children }: { children: React.ReactNode }) {
     try { if (matchMedia("(pointer: coarse)").matches && navigator.share) await navigator.share({ title: "TraceLens", url }); else await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the address bar has the link */ }
   }
 
+  /** Read a log that the visitor brought and draw it. */
+  function check(text: string) {
+    try {
+      const got = read(text), t = got.trace, look = sceneOf(t);
+      turn.current++; growing.current = false; setFork(null); setEdit(false); setChange(null); setError(""); setWrong(""); setBusy(false); setLanded(true);
+      setName(look); setTotal(got.total); setMine(t); setRun({ trace: t, findings: got.findings, spent: { live: 0, replayed: 0 }, solved: false });
+      thread.current!.show(shapeOfFile(t), SCENES[look].look, true); jump.current = -1;
+    } catch (e) { setWrong((e as Error).message); }
+  }
   async function load(file?: File) {
     if (!file) return;
-    try {
-      if (file.size > 3e6) throw 0;
-      const t = JSON.parse(await file.text()) as Trace;
-      if (!Array.isArray(t.steps) || !t.steps.length || t.steps.length > 60 || t.steps.some((s) => typeof s?.name !== "string")) throw 0;
-      turn.current++; setFork(null); setRun(null); setMine(t); setError(""); setBusy(false); setEdit(false); setLanded(true);
-      thread.current!.show(shapeOfFile(t), scene.look); jump.current = -1;
-    } catch { setError("That file is not a TraceLens run. Make one with: tracelens export ID > run.json"); go(-1); }
+    if (file.size > 3e7) return setWrong("That file is over 30 MB. Paste the part you care about.");
+    check(await file.text());
   }
 
   const step = at >= 0 ? shown?.steps[at] : undefined, end = at >= count;
@@ -242,12 +300,16 @@ export default function Stage({ children }: { children: React.ReactNode }) {
       <section className="track" style={{ "--n": count + 1, "--gap": GAP } as React.CSSProperties} aria-label="The agent's run">
         <div ref={stage} className="stage" data-edit={(edit && step && !fork) || undefined}>
           <div className="flood" aria-hidden />
-          <span ref={word} className="word" aria-hidden data-on={at < 0 || end || undefined} data-wait={!landed || undefined} data-kind={fork ? (fixed ? "clean" : "") : mine ? "" : scene.kind} style={{ "--type": fork || mine ? '"wdth" 100, "wght" 800' : scene.type } as React.CSSProperties}>{big}</span>
+          <span ref={word} className="word" aria-hidden data-on={at < 0 || end || undefined} data-wait={!landed || undefined} >{big}</span>
           <canvas ref={canvas} aria-hidden />
+          <svg className="trail" aria-hidden><polyline ref={trail} /></svg>
 
           <header>
             <b>TraceLens</b>
             {!local && <nav aria-label="Failures">{Object.entries(SCENES).map(([k, s]) => <button key={k} aria-pressed={k === name && !mine} onClick={() => swap(k)}>{s.tab}</button>)}</nav>}
+            <button className="hear" aria-pressed={heard} aria-label="Sound" onClick={hear}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M3 9v6h4l6 5V4L7 9z" />{heard ? <path className="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19.3 5.6a9 9 0 0 1 0 12.8" /> : <path className="wave" d="m17 9.5 5 5m0-5-5 5" />}</svg>
+            </button>
           </header>
 
           <div className="say" aria-live="polite">
@@ -255,26 +317,25 @@ export default function Stage({ children }: { children: React.ReactNode }) {
             {at < 0 && !mine && !fork && (
               <>
                 <h1>{scene.title}</h1>
-                <p>{scene.text}</p>
+                <p>{scene.text} <b>{scene.kind === "knot" ? "Swipe across the knot to cut it." : "Swipe across the rope to cut it."}</b></p>
                 <div className="row">
-                  <button className="solid" disabled={!run || busy} onClick={() => fix(scene.fixes[0].change)}>Fix one step</button>
-                  <button onClick={() => go(0, 1500)}>See what happened</button>
+                  <button className="solid" disabled={!run || busy} onClick={() => cutRef.current(-1)}>Cut it for me</button>
+                  <a href="#check">Check my agent</a>
                 </div>
               </>
             )}
             {at < 0 && mine && !fork && (
               <>
-                <h1>{mine.name || "Your run"}</h1>
-                {local ? <p>{mine.reason ? `It stopped after ${local.run.total} steps: ${mine.reason}.` : `${local.run.total} steps, no crash.`}{local.run.total > mine.steps.length && ` Steps ${mine.steps[0].i} to ${mine.steps[mine.steps.length - 1].i} are shown.`}</p>
-                  : <p>{mine.steps.length} steps, read on your device. Nothing was uploaded.</p>}
+                <h1>{local ? mine.name || "Your run" : mine.status === "stopped" ? "Your agent got stuck." : mine.status === "error" ? "Your agent never answered." : run?.findings.length ? "It answered, but look closer." : "Nothing looks wrong."}</h1>
+                <p>{local ? (mine.reason ? `It stopped after ${total} steps: ${mine.reason}.` : `${total} steps, no crash.`) : <>{run?.findings[0] ? <b>{run.findings[0].text}.</b> : "No loops, errors, empty answers or oversized answers."} {total} steps, read on your device.</>}{total > mine.steps.length && ` Steps ${mine.steps[0].i} to ${mine.steps[mine.steps.length - 1].i} are shown.`}</p>
                 <div className="row">
-                  {local && run?.findings[0] ? <><button className="solid" onClick={() => go(mine.steps.findIndex((s) => s.i === run.findings[0].step), 1500)}>Go to the problem</button><button onClick={() => go(0, 1500)}>Start at step {mine.steps[0].i}</button></>
+                  {run?.findings[0] ? <><button className="solid" onClick={() => go(mine.steps.findIndex((s) => s.i === run.findings[0].step), 1500)}>Go to the problem</button>{local && <button onClick={() => go(0, 1500)}>Start at step {mine.steps[0].i}</button>}</>
                     : <button className="solid" onClick={() => go(0, 1500)}>Go through it</button>}
                   {!local && <button onClick={() => swap(name)}>Back to the samples</button>}
                 </div>
               </>
             )}
-            {at < 0 && fork && <><h1>{fixed ? "Loose again." : "Still broken."}</h1><div className="row"><button className="solid" onClick={() => go(count, 1500)}>See the ending</button><button onClick={again}>Start over</button></div></>}
+            {at < 0 && fork && <><h1>{fixed ? "Fixed." : "Still broken."}</h1><div className="row"><button className="solid" onClick={() => go(count, 1500)}>See the ending</button><button onClick={again}>Start over</button></div></>}
 
             {step && words && (
               <>
@@ -286,8 +347,9 @@ export default function Stage({ children }: { children: React.ReactNode }) {
                     <h2>{words.head}</h2>
                     <p className="body">{words.body}</p>
                     {!fork && run?.findings.filter((f) => f.step === step.i).map((f) => <p key={f.rule} className="hot">{f.text}. Look here first.</p>)}
+                    {mine && !local && run?.findings.some((f) => f.step === step.i) && <p>To change this and run it again, <a href="#record">record it with one command</a>.</p>}
                     <div className="row">
-                      {!fork && (local ? local.token : !mine) && <button className="solid" disabled={busy || !run} onClick={() => setEdit(true)}>Change it</button>}
+                      {!fork && (local ? local.token : !mine) && <button className="solid" disabled={busy || !run} onClick={() => cutRef.current(at)}>Cut here</button>}
                       <button aria-label="Previous step" onClick={() => go(at - 1, 600)}>Back</button>
                       <button aria-label="Next step" onClick={() => go(at + 1, 600)}>Next</button>
                     </div>
@@ -308,7 +370,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
                     </div>
                   </>
                 ) : !mine && info && (
-                  <><p>It should be {info.scenarios[name].goal}.</p><div className="row"><button className="solid" disabled={busy || !run} onClick={() => fix(scene.fixes[0].change)}>Fix one step</button></div></>
+                  <><p>It should be {info.scenarios[name].goal}.</p><div className="row"><button className="solid" disabled={busy || !run} onClick={() => cutRef.current(-1)}>Cut it for me</button></div></>
                 )}
               </>
             )}
@@ -317,9 +379,22 @@ export default function Stage({ children }: { children: React.ReactNode }) {
       </section>
 
       {!local && <main className="after">
+        <section className="part check" id="check" data-tone="green">
+          <h2>Check your own agent.</h2>
+          <form onSubmit={(e) => { e.preventDefault(); check(log); }}>
+            <label htmlFor="log">Paste its messages: the JSON list it sent to the model, or a log with one JSON object per line. It is read in your browser and never uploaded.</label>
+            <textarea id="log" value={log} onChange={(e) => { setLog(e.target.value); setWrong(""); }} spellCheck={false} placeholder={'[{"role": "user", "content": "..."}, ...]'} />
+            {wrong && <p className="oops" role="alert">{wrong}</p>}
+            <div className="row">
+              <button className="solid" disabled={!log.trim()}>Find the problem</button>
+              <button type="button" onClick={() => { setLog(SAMPLE); setWrong(""); }}>Use a sample</button>
+              <span className="file">Open a file<input type="file" aria-label="Open a file" accept=".json,.jsonl,.txt,.log,application/json" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></span>
+            </div>
+          </form>
+        </section>
         {children}
+        <footer className="foot">
         <div className="tail">
-          <label className="file">Open your own run<input type="file" accept=".json,application/json" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></label>
           <a href="https://github.com/gbabhi125-svg/tracelens">Code on GitHub</a>
           <a href="https://gbabhilash-portfolio.vercel.app">Built by G B Abhilash</a>
         </div>
@@ -327,6 +402,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
           {info?.real ? <>{real ? `Answers come from ${info.real}. ` : "The model here is a small set of rules, so everyone sees the same failure. "}<button disabled={busy} onClick={() => { jump.current = -1; open(name, !real); }}>{real ? "Use the rules again" : `Run it with ${info.real}`}</button></>
             : "The tools run for real on sample data. The model is a small set of rules that stands in for one, so everyone sees the same failure."}
         </p>
+        </footer>
       </main>}
     </div>
   );

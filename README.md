@@ -2,15 +2,15 @@
 
 Your AI agent did something wrong. See every step it took, change one, and run it again from there. No code changes, and nothing leaves your machine.
 
-![An agent is stuck in a loop. One tool answer is changed, the agent runs again and finishes.](docs/demo.gif)
+![A run is drawn as a rope tied in a knot. It is cut, one answer is changed, and it grows back and writes the refund.](docs/demo.gif)
 
-Try it now. It needs Python 3.10 or newer, no key and no account:
+**Nothing to install:** paste your agent's messages at **https://tracelens-replay.vercel.app/#check** and see where it went wrong. They are read in your browser and never uploaded.
+
+To change a step and run it again, use the command. This tries it on an agent that gets stuck. It needs Python 3.10 or newer, no key and no account:
 
 ```
 uvx --from git+https://github.com/gbabhi125-svg/tracelens tracelens demo
 ```
-
-Or see it in the browser: **https://tracelens-replay.vercel.app**
 
 ## Use it on your own agent
 
@@ -148,13 +148,16 @@ With a provider on the same machine, a call takes 0.5 ms longer through TraceLen
 
 ## The live page
 
-The page runs real agent loops and real tools on sample data. Without a key, the model is a small set of rules in `api/scenarios.py`, so every visitor sees the same failures. The thread is drawn with WebGL2 from the run itself: a loop is a knot, a wrong number swells, a lost answer thins to nothing.
+The page runs real agent loops and real tools on sample data. Without a key, the model is a small set of rules in `api/scenarios.py`, so every visitor sees the same failures. The rope is drawn with WebGL2 from the run itself. A loop is a knot, and a run that reached an answer writes it. Swipe across the rope to cut it, or press `c`. The arrow keys go through the steps. With the sound on, each kind of step has its own note, so a loop sounds like a stuck record.
+
+The checker reads chat completions, responses and messages formats, LangChain message lists, and logs with one JSON object per line. It looks for repeated calls, errors, empty answers and very large answers. It cannot tell whether an answer is true.
 
 ## Work on it
 
 ```
 pip install -e . pytest httpx openai groq anthropic -r api/requirements.txt uvicorn
 pytest
+npm run test:import
 
 uvicorn index:app --app-dir api --port 8000
 npm install && npm run dev      # the live page
