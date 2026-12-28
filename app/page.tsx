@@ -2,7 +2,6 @@ import Copy from "./copy";
 import Figure from "./figure";
 import Stage from "./stage";
 
-const FROM = "git+https://github.com/gbabhi125-svg/tracelens";
 const PLUM = { fibres: ["#26082f", "#7d1f6a", "#ffa8d8"], dye: "#ffe3f3", shade: "#8a5a00" } as const;
 const GREY = { fibres: ["#1a2380", "#3c4bd8", "#8f9cff"], dye: "#8f9cff", shade: "#0a1270" } as const;
 const GOLD = { fibres: ["#b86a00", "#ffc400", "#fff3bf"], dye: "#ffffff", shade: "#0a1270" } as const;
@@ -18,7 +17,7 @@ export default function Page() {
         <h2>Record your own agent.</h2>
         <div>
           <p>Put one command in front of the one you already use. Your code stays as it is, and the run stays on your machine.</p>
-          <Copy>{`pip install ${FROM}\nunknot run -- python agent.py`}</Copy>
+          <Copy>{`pip install unknot\nunknot run -- python agent.py`}</Copy>
         </div>
       </section>
       <section className="part" data-tone="blue">
@@ -41,7 +40,7 @@ export default function Page() {
         <Figure ropes={["write:unknot"]} looks={[look(RED)]} />
         <div>
           <p>No agent yet? This gives you one that gets stuck. It needs no key.</p>
-          <Copy>{`uvx --from ${FROM} unknot demo`}</Copy>
+          <Copy>uvx unknot demo</Copy>
         </div>
       </section>
     </Stage>

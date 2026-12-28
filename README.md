@@ -2,20 +2,20 @@
 
 Your AI agent did something wrong. See every step it took, change one, and run it again from there. No code changes, and nothing leaves your machine.
 
-![A run is drawn as a rope tied in a knot. It is cut, one answer is changed, and it grows back and writes the refund.](https://raw.githubusercontent.com/gbabhi125-svg/tracelens/main/docs/demo.gif)
+![A run is drawn as a rope tied in a knot. It is cut, one answer is changed, and it grows back and writes the refund.](https://raw.githubusercontent.com/gbabhi125-svg/unknot/main/docs/demo.gif)
 
 **Nothing to install:** paste your agent's messages at **https://getunknot.vercel.app/#check** and see where it went wrong. They are read in your browser and never uploaded.
 
 To change a step and run it again, use the command. This tries it on an agent that gets stuck. It needs Python 3.10 or newer, no key and no account:
 
 ```
-uvx --from git+https://github.com/gbabhi125-svg/tracelens unknot demo
+uvx unknot demo
 ```
 
 ## Use it on your own agent
 
 ```
-pip install git+https://github.com/gbabhi125-svg/tracelens
+pip install unknot
 
 unknot run -- python agent.py
 unknot open

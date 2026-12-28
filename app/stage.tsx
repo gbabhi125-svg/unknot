@@ -395,7 +395,7 @@ export default function Stage({ children }: { children: React.ReactNode }) {
         {children}
         <footer className="foot">
         <div className="tail">
-          <a href="https://github.com/gbabhi125-svg/tracelens">Code on GitHub</a>
+          <a href="https://github.com/gbabhi125-svg/unknot">Code on GitHub</a>
           <a href="https://gbabhilash-portfolio.vercel.app">Built by G B Abhilash</a>
         </div>
         <p className="fine">

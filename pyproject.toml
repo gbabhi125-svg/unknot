@@ -22,8 +22,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://getunknot.vercel.app"
-Source = "https://github.com/gbabhi125-svg/tracelens"
-Issues = "https://github.com/gbabhi125-svg/tracelens/issues"
+Source = "https://github.com/gbabhi125-svg/unknot"
+Issues = "https://github.com/gbabhi125-svg/unknot/issues"
 
 [project.scripts]
 unknot = "unknot.__main__:main"
